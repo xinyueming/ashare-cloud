@@ -20,6 +20,7 @@ create policy "authenticated can read app_signal"
   using (true);
 
 grant select on public.app_signal to authenticated;
+grant select, insert, update, delete on public.app_signal to service_role;
 
 create or replace function public.touch_app_signal()
 returns trigger

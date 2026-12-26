@@ -9,6 +9,8 @@
 
 > 规则引擎仍然只负责数值判定，DeepSeek 只做解释，不参与条件判断。
 
+**当前已部署：** <https://xinyueming.github.io/ashare-cloud/>
+
 ![本地运行截图](docs/cloud-local.png)
 
 ## 架构

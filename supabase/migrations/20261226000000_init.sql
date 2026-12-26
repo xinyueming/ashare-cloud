@@ -53,5 +53,9 @@ $$;
 revoke all on function public.save_app_state(jsonb, bigint) from public, anon, authenticated;
 grant execute on function public.save_app_state(jsonb, bigint) to service_role;
 
+-- Edge Functions use the service role through PostgREST for state reads/writes.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on public.app_state to service_role;
+
 comment on table public.app_state is
   'MVP single-user state document. RLS has no client policies; access is service-role only.';
