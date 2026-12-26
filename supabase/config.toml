@@ -1,0 +1,7 @@
+project_id = "ashare-cloud"
+
+[functions.api]
+verify_jwt = true
+
+[functions.tick]
+verify_jwt = false
