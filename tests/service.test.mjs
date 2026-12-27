@@ -39,3 +39,24 @@ test('cloud API key writes are disabled; environment secrets are used instead', 
   assert.equal(result.ok, false);
   assert.match(result.error || '', /Secrets/);
 });
+
+test('cloud Feishu reads webhook and signing secret from environment', async () => {
+  const previousWebhook = process.env.FEISHU_WEBHOOK;
+  const previousSecret = process.env.FEISHU_SECRET;
+  process.env.FEISHU_WEBHOOK = 'https://open.feishu.cn/open-apis/bot/v2/hook/test-webhook';
+  process.env.FEISHU_SECRET = 'test-signing-secret';
+  try {
+    const store = { async load() { return null; }, async save() {} };
+    const service = createAShareService({ store });
+    const view = await service.getView();
+    assert.equal(view.cloud, true);
+    assert.equal(view.feishu.configured, true);
+    assert.equal(view.feishu.secretSet, true);
+    assert.match(view.feishu.webhookMasked, /open\.feishu\.cn/);
+  } finally {
+    if (previousWebhook == null) delete process.env.FEISHU_WEBHOOK;
+    else process.env.FEISHU_WEBHOOK = previousWebhook;
+    if (previousSecret == null) delete process.env.FEISHU_SECRET;
+    else process.env.FEISHU_SECRET = previousSecret;
+  }
+});

@@ -2682,6 +2682,7 @@ window.__ModuleLoader__.load({
       const [feishuClearSecret, setFeishuClearSecret] = useState(false);
       const [feishuBusy, setFeishuBusy] = useState(false);
       const feishuStatus = view.feishu || {};
+      const cloud = Boolean(view.cloud);
       const dirty = JSON.stringify(draft) !== JSON.stringify(view.settings);
       const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
 
@@ -2982,7 +2983,7 @@ window.__ModuleLoader__.load({
           ),
           h(SettingsCard, {
             title: '飞书通知',
-            desc: '通过飞书群机器人实时推送播报，并在复盘完成后推送复盘结果；Webhook 与签名密钥仅保存在本机。',
+            desc: '通过飞书群机器人实时推送播报，并在复盘完成后推送复盘结果；云端模式下 Webhook 与签名密钥保存在 Supabase Edge Secrets。',
             wide: true,
           },
             h(
@@ -3011,6 +3012,7 @@ window.__ModuleLoader__.load({
                   className: 'asb-input',
                   value: feishuWebhook,
                   onChange: (event) => setFeishuWebhook(event.target.value),
+                  disabled: cloud,
                   placeholder: feishuStatus.configured ? '留空则保持当前 Webhook' : 'https://open.feishu.cn/open-apis/bot/v2/hook/…',
                   autoComplete: 'off',
                   spellCheck: false,
@@ -3026,6 +3028,7 @@ window.__ModuleLoader__.load({
                   type: 'password',
                   value: feishuSecret,
                   onChange: (event) => setFeishuSecret(event.target.value),
+                  disabled: cloud,
                   placeholder: feishuStatus.secretSet ? '已配置，留空保持不变' : '机器人开启签名校验时填写',
                   autoComplete: 'new-password',
                 }),
@@ -3044,9 +3047,9 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'asb-feishu-actions' },
-              h(Button, { variant: 'primary', size: 'sm', icon: 'key', onClick: () => void saveFeishu(), disabled: feishuBusy }, feishuBusy ? '处理中…' : '保存飞书配置'),
+              h(Button, { variant: 'primary', size: 'sm', icon: 'key', onClick: () => void saveFeishu(), disabled: feishuBusy || cloud }, feishuBusy ? '处理中…' : '保存飞书配置'),
               h(Button, { variant: 'secondary', size: 'sm', icon: 'activity', onClick: () => void testFeishu(), disabled: feishuBusy || !feishuStatus.configured }, '测试发送'),
-              h(Button, { variant: 'danger', size: 'sm', icon: 'trash', onClick: () => void clearFeishu(), disabled: feishuBusy || !feishuStatus.configured }, '移除配置'),
+              h(Button, { variant: 'danger', size: 'sm', icon: 'trash', onClick: () => void clearFeishu(), disabled: feishuBusy || !feishuStatus.configured || cloud }, '移除配置'),
             ),
             h(SettingRow, {
               label: '启用飞书通知',

@@ -9,6 +9,7 @@
 
 import { analyzeEvent, analyzeStock, aiStatus } from './ai.js';
 import { createActions } from './actions.js';
+import { createFeishuService } from './feishu.js';
 import { createMonitor, monitorSnapshot } from './monitor.js';
 import { createProvider } from './provider.js';
 import { createReviewService } from './review.js';
@@ -29,12 +30,27 @@ export function createAShareService({ store, now = () => new Date(), log = conso
   let initPromise = null;
   const getProvider = () => (state && providers[state.settings?.provider]) || providers.mock;
 
+  const feishu = createFeishuService({
+    getState: () => state,
+    save: () => store.save(state),
+    now,
+  });
+
   const monitor = createMonitor({
     getState: () => state,
     getProvider,
     save: () => store.save(state),
     analyzeEvent,
     analyzeStock,
+    notifyEvent: (event, stock) => feishu.sendEvent(event, stock),
+  });
+
+  const review = createReviewService({
+    getState: () => state,
+    getProvider,
+    save: () => store.save(state),
+    now,
+    notifyReview: (reviewResult) => feishu.sendReview(reviewResult),
   });
 
   const actions = createActions({
@@ -43,13 +59,8 @@ export function createAShareService({ store, now = () => new Date(), log = conso
     catalog,
     save: () => store.save(state),
     monitor,
-    now,
-  });
-
-  const review = createReviewService({
-    getState: () => state,
-    getProvider,
-    save: () => store.save(state),
+    feishu,
+    notifyReview: (reviewResult) => feishu.sendReview(reviewResult),
     now,
   });
 
@@ -124,15 +135,17 @@ export function createAShareService({ store, now = () => new Date(), log = conso
 
   async function view() {
     await ensureState();
+    await feishu.init();
     const activeProvider = getProvider();
-    return buildView({
+    const built = buildView({
       state,
       catalog,
       providerMeta: activeProvider.describe(),
       ai: await aiStatus(),
-      feishu: null,
+      feishu: feishu.status(),
       now: now(),
     });
+    return { ...built, cloud: true };
   }
 
   async function getStock(code) {
@@ -176,6 +189,7 @@ export function createAShareService({ store, now = () => new Date(), log = conso
 
   async function health() {
     await ensureState();
+    await feishu.init();
     const ai = await aiStatus();
     return {
       ok: true,
@@ -187,6 +201,7 @@ export function createAShareService({ store, now = () => new Date(), log = conso
       tradeDate: state.tradeDate,
       stocks: state.stocks.length,
       events: state.events.length,
+      feishuConfigured: feishu.status().configured,
       monitor: monitorSnapshot(state, now()),
       serverTime: now().toISOString(),
     };

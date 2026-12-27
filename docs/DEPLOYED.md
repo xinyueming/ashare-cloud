@@ -18,9 +18,11 @@ Deployed on 2026-12-26.
   - `ashare-market-sync`: `5 7 * * 1-5` UTC → 15:05 Asia/Shanghai
   - `ashare-review-0916`: `16 1 * * 1-5` UTC → 09:16 Asia/Shanghai
   - `ashare-review-1030`: `30 2 * * 1-5` UTC → 10:30 Asia/Shanghai
-- Edge secrets: `DEEPSEEK_API_KEY`, `CRON_SECRET`, `ALLOWED_EMAILS`, `ALLOWED_ORIGIN`.
+- Edge secrets: `DEEPSEEK_API_KEY`, `CRON_SECRET`, `ALLOWED_EMAILS`, `ALLOWED_ORIGIN`, `FEISHU_WEBHOOK`, `FEISHU_SECRET`.
 - Supabase Auth user for the configured owner email; sign-in is email/password.
 - State migrated from the local DSH plugin: 353 stocks, 240 events, 255 monitoring.
+- Cloud Feishu notifications enabled (events + reviews), test card sent successfully.
+- Local DSH plugin Feishu notifications disabled (config file retained).
 - GitHub Actions workflow `Deploy GitHub Pages` enabled; GitHub Pages source set to Actions.
 
 ## Verified
@@ -32,7 +34,8 @@ Deployed on 2026-12-26.
 - `tick` rejects a missing/wrong cron secret (401) and returns `{skipped:"holiday"}` on a non-trading day.
 - A simulated `pg_net` + Vault call to `tick` returned HTTP 200.
 - Realtime signal table and update trigger are installed.
-- Core/provider/market-sync/service/review tests: 21/21 passing; Vite build succeeds.
+- Cloud Feishu test action returns `{sent:true}`.
+- Core/provider/market-sync/service/review tests: 22/22 passing; Vite build succeeds.
 
 ## Credentials
 

@@ -158,8 +158,12 @@ supabase secrets set \
   DEEPSEEK_API_KEY=sk-... \
   CRON_SECRET=<long-random-string> \
   ALLOWED_EMAILS=you@example.com \
-  ALLOWED_ORIGIN=https://<github-user>.github.io
+  ALLOWED_ORIGIN=https://<github-user>.github.io \
+  FEISHU_WEBHOOK=https://open.feishu.cn/open-apis/bot/v2/hook/... \
+  FEISHU_SECRET=<feishu-signing-secret>
 ```
+
+`FEISHU_WEBHOOK` / `FEISHU_SECRET` 只保存在 Supabase Edge Secrets；云端设置页只能切换通知开关和测试发送，不能修改 Webhook 或密钥。
 
 可选环境变量：
 
