@@ -109,7 +109,9 @@ const server = createServer(async (request, response) => {
       return send(response, 200, await service.health());
     }
     if (url.pathname === '/api/tick' && request.method === 'POST') {
-      return send(response, 200, { ok: true, result: await service.tickIfDue() });
+      const monitor = await service.tickIfDue();
+      const review = await service.tickReviewIfDue();
+      return send(response, 200, { ok: true, result: { monitor, review } });
     }
     return send(response, 404, { ok: false, error: 'not-found' });
   } catch (error) {
@@ -122,7 +124,9 @@ await service.ensureState();
 
 if (process.env.ASHARE_LOCAL_SCHEDULER !== '0') {
   setInterval(() => {
-    service.tickIfDue().catch((error) => console.warn('[local-api] tick failed:', error && error.message));
+    service.tickIfDue()
+      .then(() => service.tickReviewIfDue())
+      .catch((error) => console.warn('[local-api] tick failed:', error && error.message));
   }, 15_000);
 }
 

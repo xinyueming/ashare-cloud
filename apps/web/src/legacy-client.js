@@ -27,7 +27,7 @@ window.__ModuleLoader__.load({
       pool: { title: '股票池', subtitle: '长期维护的 A 股观察池，人工排除优先级最高' },
       rules: { title: '筛选规则', subtitle: 'field / operator / value 可配置，程序判定、可重复、可审计' },
       events: { title: '播报记录', subtitle: '全部触发事件、已读状态与 AI 解读' },
-      review: { title: '复盘', subtitle: '交易日 09:30 自动复盘上一交易日播报股票，也可随时手动触发' },
+      review: { title: '复盘', subtitle: '交易日 09:16 / 10:30 / 14:15 自动复盘上一交易日播报股票，也可随时手动触发' },
       settings: { title: '系统设置', subtitle: '监控时段、AI 策略、消息提醒与数据源' },
     };
 
@@ -2498,7 +2498,7 @@ window.__ModuleLoader__.load({
         null,
         h(PageHead, {
           title: '复盘',
-          desc: '交易日 09:30 自动复盘上一交易日播报过的股票，统计复盘时上涨数量与占播报股票总数的比例；也可以在下方的“复盘对象”里选任意日期手动触发。',
+          desc: '交易日 09:16、10:30、14:15 自动复盘上一交易日播报过的股票，统计复盘时上涨数量与占播报股票总数的比例；也可以在下方的“复盘对象”里选任意日期手动触发。',
           actions: h(
             'div',
             { className: 'asb-page-actions' },
@@ -2532,7 +2532,7 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'asb-review-hero-main' },
-                  h('div', { className: 'asb-review-eyebrow' }, `${selected.targetDate} 播报 · ${selected.trigger === 'scheduled' ? '09:30 自动复盘' : '手动复盘'}`),
+                  h('div', { className: 'asb-review-eyebrow' }, `${selected.targetDate} 播报 · ${selected.trigger === 'scheduled' ? `${selected.slot || selected.reviewTime || '自动'} 自动复盘` : '手动复盘'}`),
                   h(
                     'div',
                     { className: 'asb-review-score' },
@@ -2661,7 +2661,7 @@ window.__ModuleLoader__.load({
               h(EmptyState, {
                 icon: 'activity',
                 title: '还没有复盘记录',
-                desc: '每个交易日 09:30 会自动复盘上一交易日播报的股票；也可以点击右上角“立即复盘”手动统计。',
+                desc: '每个交易日 09:16、10:30、14:15 会自动复盘上一交易日播报的股票；也可以点击右上角“立即复盘”手动统计。',
               }),
             ),
       );
@@ -2925,8 +2925,8 @@ window.__ModuleLoader__.load({
               label: '启动时自动开启监控',
             })),
             h(SettingRow, {
-              label: '09:30 自动复盘',
-              hint: '每个交易日 09:30 自动复盘上一交易日播报的股票；手动复盘不受此开关影响。',
+              label: '交易日自动复盘',
+              hint: '每个交易日 09:16、10:30、14:15 自动复盘上一交易日播报的股票；手动复盘不受此开关影响。',
             }, h(Switch, {
               checked: draft.reviewEnabled !== false,
               onChange: () => set('reviewEnabled', draft.reviewEnabled === false),
@@ -3066,7 +3066,7 @@ window.__ModuleLoader__.load({
             })),
             h(SettingRow, {
               label: '复盘结果',
-              hint: '每天 09:30 自动复盘或手动复盘完成后推送。',
+              hint: '每天 09:16、10:30、14:15 自动复盘或手动复盘完成后推送。',
             }, h(Switch, {
               checked: draft.feishuNotifyReviews !== false,
               onChange: () => set('feishuNotifyReviews', draft.feishuNotifyReviews === false),

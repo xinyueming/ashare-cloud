@@ -11,8 +11,12 @@
 import { dateKeyOf, isTradingDay, minuteOfDay, previousTradingDateKey, round2, timeKeyOf } from './market.js';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_REVIEWS = 80;
-const REVIEW_MINUTE = 9 * 60 + 30;
+const MAX_REVIEWS = 240;
+export const REVIEW_TIMES = [
+  { time: '09:16', minute: 9 * 60 + 16 },
+  { time: '10:30', minute: 10 * 60 + 30 },
+  { time: '14:15', minute: 14 * 60 + 15 },
+];
 
 function withTimeout(promise, ms, label = '复盘行情') {
   let timer;
@@ -114,7 +118,7 @@ async function fetchReviewQuotes({ state, provider, codes, targetDate, now }) {
  * Run one review and append it to `state.reviews`. Does not save; the caller
  * owns persistence.
  */
-export async function runReview({ state, provider, targetDate, trigger = 'manual', now = new Date() }) {
+export async function runReview({ state, provider, targetDate, trigger = 'manual', slot = null, now = new Date() }) {
   const date = DATE_PATTERN.test(String(targetDate || ''))
     ? String(targetDate)
     : previousTradingDateKey(now);
@@ -191,6 +195,7 @@ export async function runReview({ state, provider, targetDate, trigger = 'manual
     reviewTime: timeKeyOf(now),
     performedAt: reviewedAt,
     trigger: trigger === 'scheduled' ? 'scheduled' : 'manual',
+    slot: slot || null,
     targetLabel: date,
     totalStocks,
     eventCount: stocks.reduce((sum, item) => sum + item.eventCount, 0),
@@ -219,7 +224,7 @@ export function createReviewService({ getState, getProvider, save, now = () => n
   let inFlight = false;
   let lastAttemptAt = 0;
 
-  async function run({ targetDate, trigger = 'manual', at = now() } = {}) {
+  async function run({ targetDate, trigger = 'manual', slot = null, at = now() } = {}) {
     if (inFlight) throw new Error('复盘正在进行，请稍后');
     inFlight = true;
     try {
@@ -228,6 +233,7 @@ export function createReviewService({ getState, getProvider, save, now = () => n
         provider: getProvider(),
         targetDate,
         trigger,
+        slot,
         now: at,
       });
       await save();
@@ -246,16 +252,24 @@ export function createReviewService({ getState, getProvider, save, now = () => n
     const state = getState();
     if (!state || state.settings?.reviewEnabled === false) return { skipped: 'disabled' };
     if (!isTradingDay(at)) return { skipped: 'holiday' };
-    if (minuteOfDay(at) < REVIEW_MINUTE) return { skipped: 'before-review' };
-    const targetDate = previousTradingDateKey(at);
-    if ((state.reviews || []).some((review) => review.targetDate === targetDate && review.trigger === 'scheduled')) {
+    const minute = minuteOfDay(at);
+    const due = REVIEW_TIMES.filter((item) => minute >= item.minute);
+    if (due.length === 0) return { skipped: 'before-review' };
+    const slot = due[due.length - 1];
+    const reviewDate = dateKeyOf(at);
+    if ((state.reviews || []).some((review) => (
+      review.reviewDate === reviewDate
+      && review.trigger === 'scheduled'
+      && (review.slot === slot.time || (!review.slot && review.reviewTime === slot.time))
+    ))) {
       return { skipped: 'already-reviewed' };
     }
+    const targetDate = previousTradingDateKey(at);
     if (lastAttemptAt > 0 && at.getTime() - lastAttemptAt < 60_000) return { skipped: 'retry-cooldown' };
     lastAttemptAt = at.getTime();
     try {
-      const review = await run({ targetDate, trigger: 'scheduled', at });
-      console.info(`[ashare-broadcast] scheduled review ${targetDate}: ${review.upCount}/${review.totalStocks} up`);
+      const review = await run({ targetDate, trigger: 'scheduled', slot: slot.time, at });
+      console.info(`[ashare-broadcast] scheduled review ${slot.time} ${targetDate}: ${review.upCount}/${review.totalStocks} up`);
       return { review };
     } catch (error) {
       if (error?.code === 'NO_BROADCASTS') return { skipped: 'no-broadcasts' };

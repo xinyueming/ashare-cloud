@@ -14,8 +14,10 @@ Deployed on 2026-12-26.
 - Supabase Postgres tables `app_state` and `app_signal`.
 - Edge Functions `api` and `tick`.
 - Cron jobs:
-  - `ashare-monitor-tick`: `* 6 * * 1-5` UTC → 14:00–14:59 Asia/Shanghai
+  - `ashare-monitor-tick`: `* 6 * * 1-5` UTC → 14:00–14:59 Asia/Shanghai; includes review at 14:15
   - `ashare-market-sync`: `5 7 * * 1-5` UTC → 15:05 Asia/Shanghai
+  - `ashare-review-0916`: `16 1 * * 1-5` UTC → 09:16 Asia/Shanghai
+  - `ashare-review-1030`: `30 2 * * 1-5` UTC → 10:30 Asia/Shanghai
 - Edge secrets: `DEEPSEEK_API_KEY`, `CRON_SECRET`, `ALLOWED_EMAILS`, `ALLOWED_ORIGIN`.
 - Supabase Auth user for the configured owner email; sign-in is email/password.
 - State migrated from the local DSH plugin: 353 stocks, 240 events, 255 monitoring.
@@ -30,7 +32,7 @@ Deployed on 2026-12-26.
 - `tick` rejects a missing/wrong cron secret (401) and returns `{skipped:"holiday"}` on a non-trading day.
 - A simulated `pg_net` + Vault call to `tick` returned HTTP 200.
 - Realtime signal table and update trigger are installed.
-- Core/provider/market-sync/service tests: 17/17 passing; Vite build succeeds.
+- Core/provider/market-sync/service/review tests: 21/21 passing; Vite build succeeds.
 
 ## Credentials
 

@@ -11,6 +11,7 @@ import { analyzeEvent, analyzeStock, aiStatus } from './ai.js';
 import { createActions } from './actions.js';
 import { createMonitor, monitorSnapshot } from './monitor.js';
 import { createProvider } from './provider.js';
+import { createReviewService } from './review.js';
 import { buildCatalog, buildSeed } from './seed.js';
 import { buildStockDetail, buildView } from './view.js';
 import { dateKeyOf } from './market.js';
@@ -42,6 +43,13 @@ export function createAShareService({ store, now = () => new Date(), log = conso
     catalog,
     save: () => store.save(state),
     monitor,
+    now,
+  });
+
+  const review = createReviewService({
+    getState: () => state,
+    getProvider,
+    save: () => store.save(state),
     now,
   });
 
@@ -151,6 +159,11 @@ export function createAShareService({ store, now = () => new Date(), log = conso
     return monitor.tickIfDue(now());
   }
 
+  async function tickReviewIfDue() {
+    await ensureState();
+    return review.tickIfDue(now());
+  }
+
   async function refreshQuotes() {
     await ensureState();
     return monitor.refreshQuotes({ now: now() });
@@ -186,6 +199,7 @@ export function createAShareService({ store, now = () => new Date(), log = conso
     getStock,
     runAction,
     tickIfDue,
+    tickReviewIfDue,
     refreshQuotes,
     recoverPending,
     health,

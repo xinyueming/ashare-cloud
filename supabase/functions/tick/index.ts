@@ -29,8 +29,9 @@ Deno.serve(async (request) => {
     }
 
     const tick = await service.tickIfDue();
+    const review = await service.tickReviewIfDue();
     await service.recoverPending().catch((error) => console.warn('[tick] pending recovery failed:', error.message));
-    return sendJson({ ok: true, result: tick });
+    return sendJson({ ok: true, result: { monitor: tick, review } });
   } catch (error) {
     console.error('[tick] failed:', error);
     const status = Number(error?.status) || 500;
