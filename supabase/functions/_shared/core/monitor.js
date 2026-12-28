@@ -295,19 +295,45 @@ export function createMonitor({ getState, getProvider, save, analyzeEvent, analy
     const freshCodes = new Set();
     const toleranceSeconds = Math.max(0, Number(current.settings.quoteDelayToleranceSeconds) || 0);
 
-    const monitoredUniverse = current.stocks.filter((stock) => !stock.deleted && !stock.excluded);
-    const outcomes = await mapLimit(monitoredUniverse, QUOTE_CONCURRENCY, async (stock) => {
+    const monitoredUniverse = current.stocks.filter((stock) => stock.monitoring);
+    const canBatch = typeof provider.get_realtime_quotes === 'function';
+    let batchQuotes = null;
+    let batchError = null;
+    if (canBatch && monitoredUniverse.length > 0) {
       try {
-        const quote = await withTimeout(
-          provider.get_realtime_quote(stock.code, {
-            stock,
+        batchQuotes = await withTimeout(
+          provider.get_realtime_quotes(monitoredUniverse.map((stock) => stock.code), {
             now,
             dateKey: tradeDate,
             minute,
           }),
-          QUOTE_TIMEOUT_MS,
-          stock.code,
+          Math.max(QUOTE_TIMEOUT_MS, 25_000),
+          '批量行情',
         );
+      } catch (error) {
+        batchError = error;
+      }
+    }
+    const outcomes = await mapLimit(monitoredUniverse, QUOTE_CONCURRENCY, async (stock) => {
+      try {
+        let quote;
+        if (batchQuotes) {
+          quote = batchQuotes.get(stock.code);
+          if (!quote) throw new Error('批量行情未返回该股票');
+        } else if (batchError) {
+          throw new Error(`批量行情失败：${batchError.message}`);
+        } else {
+          quote = await withTimeout(
+            provider.get_realtime_quote(stock.code, {
+              stock,
+              now,
+              dateKey: tradeDate,
+              minute,
+            }),
+            QUOTE_TIMEOUT_MS,
+            stock.code,
+          );
+        }
         if (!isQuoteSane(quote, stock)) {
           return { stock, error: `${stock.code} 行情价格异常，已跳过` };
         }

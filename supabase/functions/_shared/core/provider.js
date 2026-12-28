@@ -646,7 +646,7 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
     const result = new Map();
     const pages = await mapLimit(chunks, 2, async (chunk) => {
       const secids = chunk.map((code) => eastmoneySecid(code)).join(',');
-      const url = `${this.quoteBase}/api/qt/ulist.np/get?fltt=2&invt=2&secids=${secids}&fields=f2,f3,f12,f14,f18`;
+      const url = `${this.quoteBase}/api/qt/ulist.np/get?fltt=2&invt=2&secids=${secids}&fields=f2,f3,f6,f7,f8,f9,f10,f12,f14,f15,f16,f17,f18,f20,f21,f23,f100`;
       try {
         const payload = await this.fetchJson(url, 'https://quote.eastmoney.com/');
         return Array.isArray(payload?.data?.diff) ? payload.data.diff : [];
@@ -660,14 +660,38 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
       const changePct = safeNumber(row.f3);
       const prevClose = safeNumber(row.f18);
       if (!(price > 0)) continue;
-      result.set(String(row.f12), {
-        code: String(row.f12),
-        name: String(row.f14 || row.f12),
+      const code = String(row.f12);
+      const fundamentals = {};
+      const marketCap = round2(safeNumber(row.f20) / 1e8);
+      const floatMarketCap = round2(safeNumber(row.f21) / 1e8);
+      const peTtm = finiteNumber(row.f9);
+      const pb = finiteNumber(row.f23);
+      if (marketCap > 0) fundamentals.marketCap = marketCap;
+      if (floatMarketCap > 0) fundamentals.floatMarketCap = floatMarketCap;
+      if (peTtm != null) fundamentals.peTtm = round2(peTtm);
+      if (pb != null) fundamentals.pb = round2(pb);
+      const industry = String(row.f100 || '').trim();
+      const quote = {
+        code,
+        name: String(row.f14 || code),
         price: round2(price),
         changePct: round2(changePct),
         prevClose: prevClose > 0 ? round2(prevClose) : round2(price / (1 + changePct / 100)),
+        open: round2(safeNumber(row.f17)),
+        high: round2(safeNumber(row.f15)),
+        low: round2(safeNumber(row.f16)),
+        amount: round2(safeNumber(row.f6) / 1e8),
+        turnoverRate: round2(safeNumber(row.f8)),
+        volumeRatio: round2(safeNumber(row.f10)),
+        amplitude: round2(safeNumber(row.f7)),
         updatedAt: new Date().toISOString(),
-      });
+      };
+      if (industry) {
+        quote.industry = industry;
+        fundamentals.industry = industry;
+      }
+      if (Object.keys(fundamentals).length > 0) quote.fundamentals = fundamentals;
+      result.set(code, quote);
     }
     return result;
   }

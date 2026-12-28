@@ -35,7 +35,8 @@ Deployed on 2026-12-26.
 - A simulated `pg_net` + Vault call to `tick` returned HTTP 200.
 - Realtime signal table and update trigger are installed.
 - Cloud Feishu test action returns `{sent:true}`.
-- Core/provider/market-sync/service/review tests: 22/22 passing; Vite build succeeds.
+- Cloud batch quote refresh: 317 monitored stocks, 0 errors.
+- Core/provider/market-sync/service/review/batch-monitor tests: 23/23 passing; Vite build succeeds.
 
 ## Credentials
 
