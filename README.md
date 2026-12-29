@@ -3,9 +3,9 @@
 把原来的 DSH 插件改造成一个浏览器可访问、云端定时运行的独立项目：
 
 - **前端**：静态 Vite React，可部署到 GitHub Pages，复用原插件完整 UI。
-- **后端**：Supabase Postgres + Auth + Edge Functions + Cron，负责规则判定、定时抓取东方财富、写播报、调用 DeepSeek。
+- **后端**：Supabase Postgres + Auth + Edge Functions + Cron，负责规则判定、定时抓取行情、写播报、调用 DeepSeek。
 - **运行模式**：先按单用户实现；Supabase Auth + 邮箱白名单控制访问。
-- **数据源**：东方财富公开接口，默认不依赖 API Key；生产环境请评估授权数据源。
+- **数据源**：东方财富公开接口为主，监控批量行情优先腾讯 `qt.gtimg.cn`（免费备用），不依赖 API Key；生产环境请评估授权数据源。
 
 > 规则引擎仍然只负责数值判定，DeepSeek 只做解释，不参与条件判断。
 
@@ -33,7 +33,7 @@ Edge Function `tick`
   ├─ 14:00–15:00 每分钟行情监控
   └─ 15:05 全市场同步
   ↓
-东方财富 / DeepSeek
+东方财富 / 腾讯行情 / DeepSeek
 ```
 
 GitHub Pages 只托管静态文件；自动运行依赖的是 Supabase Cron + Edge Functions，不是 GitHub Pages。
@@ -230,7 +230,7 @@ npm run push:supabase
 
 - 完整 React UI、规则编辑器、股票池、播报卡片、详情 Drawer、复盘、设置、分时图。
 - 规则引擎（字段、操作符、AND/OR、人工排除优先）。
-- 东方财富 Provider：实时行情、日线、涨跌停统计、股息率、分时、全市场估值快照。
+- 行情 Provider：东方财富实时/日线/涨跌停/股息率/分时/全市场估值；监控批量优先腾讯，腾讯失败时回退东方财富。
 - 监控调度逻辑、事件去重、DeepSeek 摘要与本地降级。
 - 全市场同步（当前基于上一交易日估值快照）。
 
@@ -240,7 +240,7 @@ npm run push:supabase
 2. **状态是 JSONB**：先保证功能等价，长期应拆成 `stocks`、`rules`、`events`、`notifications`、`settings` 等表。
 3. **AI 同步调用**：监控 tick 里同步调用 DeepSeek，最坏情况会拖慢一次 tick；后续应把 AI 拆成独立队列/异步任务。
 4. **实时推送**：已接入 Supabase Realtime 的 `app_signal` 轻量信号（状态变化时前端立即刷新），6 秒轮询仍保留作为兜底。
-5. **东方财富限流**：监控已改为 `ulist.np/get` 批量行情，每 50 只一组，且只轮询 `monitoring=true` 的股票；云端实测 317 只通过批量接口刷新成功。免费公开接口仍可能限流，300+ 只长期稳定运行建议使用 Tushare Pro / QMT 等授权源。
+5. **免费行情限流**：东方财富 `push2` 对 Supabase 出口 IP 仍会在尾盘返回 502；监控批量行情已改为优先腾讯 `qt.gtimg.cn`（每 50 只一组），腾讯失败再回退东方财富，且只轮询 `monitoring=true` 的股票。云端实测 375 只刷新成功、0 错误。两个免费源都无 SLA，长期 300+ 只建议使用 Tushare Pro / QMT 等授权源。
 6. **国内网络**：GitHub Pages 与 `*.supabase.co` 在国内部分网络可能不稳定，必须实测；需要更稳可换国内静态托管/国内云函数，或自建 Supabase。
 7. **行情合规**：东方财富公开接口不是正式授权行情 API，个人研究可用；商业/生产应向交易所授权数据商采购。
 8. **交易日历**：仍需真实交易日历，否则节假日会空跑。

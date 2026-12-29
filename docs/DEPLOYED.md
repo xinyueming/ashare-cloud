@@ -35,8 +35,8 @@ Deployed on 2026-12-26.
 - A simulated `pg_net` + Vault call to `tick` returned HTTP 200.
 - Realtime signal table and update trigger are installed.
 - Cloud Feishu test action returns `{sent:true}`.
-- Cloud batch quote refresh: 317 monitored stocks, 0 errors.
-- Core/provider/market-sync/service/review/batch-monitor tests: 23/23 passing; Vite build succeeds.
+- Cloud batch quote refresh: monitoring uses Tencent `qt.gtimg.cn` first (50 codes/request), with Eastmoney `ulist.np/get` fallback; 375 monitored stocks refreshed, 0 errors.
+- Core/provider/market-sync/service/review/batch-monitor/Tencent tests: 25/25 passing; Vite build succeeds.
 
 ## Credentials
 

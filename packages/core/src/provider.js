@@ -300,6 +300,7 @@ const EASTMONEY_UA = 'Mozilla/5.0';
 const EASTMONEY_QUOTE_BASE = () => env('EASTMONEY_QUOTE_BASE', 'https://push2.eastmoney.com');
 const EASTMONEY_HISTORY_BASE = () => env('EASTMONEY_HISTORY_BASE', 'https://push2his.eastmoney.com');
 const EASTMONEY_DATA_BASE = () => env('EASTMONEY_DATA_BASE', 'https://datacenter-web.eastmoney.com');
+const TENCENT_QUOTE_BASE = () => env('TENCENT_QUOTE_BASE', 'https://qt.gtimg.cn');
 const EASTMONEY_QUOTE_FIELDS = [
   'f43', 'f44', 'f45', 'f46', 'f47', 'f48', 'f50', 'f57', 'f58', 'f59', 'f60',
   'f116', 'f117', 'f127', 'f162', 'f164', 'f167', 'f168', 'f169', 'f170', 'f171', 'f173',
@@ -349,6 +350,12 @@ function eastmoneyMarket(code) {
 
 function eastmoneySecid(code) {
   return `${eastmoneyMarket(code)}.${code}`;
+}
+
+function tencentSymbol(code) {
+  if (/^(6|9)/.test(code)) return `sh${code}`;
+  if (/^(4|8|92)/.test(code)) return `bj${code}`;
+  return `sz${code}`;
 }
 
 function boardForCode(code) {
@@ -404,6 +411,7 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
       label: '东方财富（公开行情接口）',
       mode: 'live',
       delayed: false,
+      batchQuoteSource: 'tencent',
       capabilities: [
         'get_realtime_quote',
         'get_stock_basic',
@@ -413,7 +421,7 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
         'get_realtime_quotes',
         'intraday',
       ],
-      note: '东方财富公开行情接口，适合个人研究；生产/商业使用请改用授权数据源。行情可能延迟、限流或随供应商调整。',
+      note: '东方财富公开行情接口，适合个人研究；监控批量行情优先腾讯免费行情，失败时回退东方财富。生产/商业使用请改用授权数据源。行情可能延迟、限流或随供应商调整。',
       terms: '非官方授权 API，请遵守数据供应商服务条款并控制请求频率。',
     };
   }
@@ -637,13 +645,84 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
     return quote;
   }
 
-  /** Batch quotes used by the morning review, one request per 50 codes. */
-  async get_realtime_quotes(codes = []) {
-    const list = [...new Set((Array.isArray(codes) ? codes : []).map(String).filter((code) => /^\d{6}$/.test(code)))];
-    if (list.length === 0) return new Map();
+  async fetchTencentQuotes(list) {
     const chunks = [];
     for (let index = 0; index < list.length; index += 50) chunks.push(list.slice(index, index + 50));
+    let lastError = null;
+    const pages = await mapLimit(chunks, 2, async (chunk) => {
+      try {
+        const symbols = chunk.map(tencentSymbol).join(',');
+        const response = await withTimeout(
+          this.fetchImpl(`${TENCENT_QUOTE_BASE()}/q=${symbols}`, {
+            method: 'GET',
+            headers: {
+              'user-agent': EASTMONEY_UA,
+              referer: 'https://gu.qq.com/',
+            },
+          }),
+          this.timeoutMs,
+          '腾讯行情请求',
+        );
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const buffer = typeof response.arrayBuffer === 'function' ? await response.arrayBuffer() : null;
+        const text = buffer
+          ? new TextDecoder('gbk').decode(buffer)
+          : await response.text();
+        return text.split(/\r?\n/);
+      } catch (error) {
+        lastError = error;
+        console.warn('[ashare-cloud] Tencent batch quote failed:', error && error.message);
+        return [];
+      }
+    });
+    const lines = pages.flat();
+    if (lines.length === 0 && lastError) throw lastError;
     const result = new Map();
+    for (const line of lines) {
+      const match = line.match(/^v_(?:sh|sz|bj)(\d{6})="(.*)";?\s*$/);
+      if (!match) continue;
+      const fields = match[2].split('~');
+      if (fields.length < 50) continue;
+      const code = String(fields[2] || match[1]);
+      if (!/^\d{6}$/.test(code)) continue;
+      const price = safeNumber(fields[3]);
+      if (!(price > 0)) continue;
+      const prevClose = safeNumber(fields[4]);
+      const changePct = safeNumber(fields[32]);
+      const fundamentals = {};
+      const totalCap = round2(safeNumber(fields[45]));
+      const floatCap = round2(safeNumber(fields[44]));
+      const peTtm = finiteNumber(fields[39]);
+      const pb = finiteNumber(fields[46]);
+      if (totalCap > 0) fundamentals.marketCap = totalCap;
+      if (floatCap > 0) fundamentals.floatMarketCap = floatCap;
+      if (peTtm != null) fundamentals.peTtm = round2(peTtm);
+      if (pb != null) fundamentals.pb = round2(pb);
+      const quote = {
+        code,
+        name: String(fields[1] || code),
+        price: round2(price),
+        changePct: round2(changePct),
+        prevClose: prevClose > 0 ? round2(prevClose) : round2(price / (1 + changePct / 100)),
+        open: round2(safeNumber(fields[5])),
+        high: round2(safeNumber(fields[33])),
+        low: round2(safeNumber(fields[34])),
+        amount: round2(safeNumber(fields[37]) / 10000),
+        turnoverRate: round2(safeNumber(fields[38])),
+        volumeRatio: round2(safeNumber(fields[49])),
+        amplitude: round2(safeNumber(fields[43])),
+        updatedAt: new Date().toISOString(),
+      };
+      if (Object.keys(fundamentals).length > 0) quote.fundamentals = fundamentals;
+      result.set(code, quote);
+    }
+    return result;
+  }
+
+  async fetchEastmoneyQuotes(list) {
+    const chunks = [];
+    for (let index = 0; index < list.length; index += 50) chunks.push(list.slice(index, index + 50));
+    let lastError = null;
     const pages = await mapLimit(chunks, 2, async (chunk) => {
       const secids = chunk.map((code) => eastmoneySecid(code)).join(',');
       const url = `${this.quoteBase}/api/qt/ulist.np/get?fltt=2&invt=2&secids=${secids}&fields=f2,f3,f6,f7,f8,f9,f10,f12,f14,f15,f16,f17,f18,f20,f21,f23,f100`;
@@ -651,11 +730,15 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
         const payload = await this.fetchJson(url, 'https://quote.eastmoney.com/');
         return Array.isArray(payload?.data?.diff) ? payload.data.diff : [];
       } catch (error) {
-        console.warn('[ashare-broadcast] Eastmoney batch quote failed:', error && error.message);
+        lastError = error;
+        console.warn('[ashare-cloud] Eastmoney batch quote failed:', error && error.message);
         return [];
       }
     });
-    for (const row of pages.flat()) {
+    const rows = pages.flat();
+    if (rows.length === 0 && lastError) throw lastError;
+    const result = new Map();
+    for (const row of rows) {
       const price = safeNumber(row.f2);
       const changePct = safeNumber(row.f3);
       const prevClose = safeNumber(row.f18);
@@ -693,6 +776,37 @@ export class EastmoneyStockDataProvider extends StockDataProvider {
       if (Object.keys(fundamentals).length > 0) quote.fundamentals = fundamentals;
       result.set(code, quote);
     }
+    return result;
+  }
+
+  /**
+   * Batch quotes for monitoring and review.
+   * Tencent is primary because Eastmoney's public push2 hosts throttle the
+   * shared Supabase egress IP during the last part of the session; Eastmoney
+   * remains the fallback and the source for single-stock/detail/valuation APIs.
+   */
+  async get_realtime_quotes(codes = []) {
+    const list = [...new Set((Array.isArray(codes) ? codes : []).map(String).filter((code) => /^\d{6}$/.test(code)))];
+    if (list.length === 0) return new Map();
+    let result = new Map();
+    let lastError = null;
+    try {
+      result = await this.fetchTencentQuotes(list);
+    } catch (error) {
+      lastError = error;
+      console.warn('[ashare-cloud] Tencent batch primary failed:', error && error.message);
+    }
+    const missing = list.filter((code) => !result.has(code));
+    if (missing.length > 0) {
+      try {
+        const fallback = await this.fetchEastmoneyQuotes(missing);
+        for (const [code, quote] of fallback) result.set(code, quote);
+      } catch (error) {
+        lastError = error;
+        console.warn('[ashare-cloud] Eastmoney batch fallback failed:', error && error.message);
+      }
+    }
+    if (result.size === 0 && lastError) throw lastError;
     return result;
   }
 
